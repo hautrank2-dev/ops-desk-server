@@ -10,6 +10,9 @@ export default () => ({
     apiSecret: process.env.CLOUDINARY_API_SECRET,
   },
   jwtSecret: process.env.JWT_SECRET,
+  vms: {
+    databaseUrl: process.env.VMS_DATABASE_URL,
+  },
   ai: {
     apiKey: process.env.ANTHROPIC_API_KEY,
     model: process.env.AI_MODEL || 'claude-sonnet-5-5',

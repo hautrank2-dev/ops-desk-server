@@ -17,6 +17,7 @@ import { LocationModule } from './modules/location/location.module';
 import { TicketCommentModule } from './modules/ticket-comment/ticket-comment.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { AiModule } from './modules/ai/ai.module';
+import { VmsModule } from './modules/vms/vms.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { AiModule } from './modules/ai/ai.module';
     TicketCommentModule,
     DashboardModule,
     AiModule,
+    VmsModule,
   ],
   controllers: [AppController],
   providers: [
