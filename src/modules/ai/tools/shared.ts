@@ -1,4 +1,4 @@
-import { TicketStatus } from 'src/schemas/ticket.schema';
+import { TicketStatus } from 'src/schemas';
 
 export const OPEN_STATUSES = [
   TicketStatus.New,

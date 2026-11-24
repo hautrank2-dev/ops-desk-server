@@ -5,13 +5,13 @@ import Anthropic from '@anthropic-ai/sdk';
 import {
   AiConversation,
   AiConversationSchema,
-} from 'src/schemas/ai-conversation.schema';
-import { Ticket, TicketSchema } from 'src/schemas/ticket.schema';
-import {
+  Ticket,
+  TicketSchema,
   TicketComment,
   TicketCommentSchema,
-} from 'src/schemas/ticket-comment.schema';
-import { User, UserSchema } from 'src/schemas/user.schema';
+  User,
+  UserSchema,
+} from 'src/schemas';
 import { ANTHROPIC_CLIENT } from './ai.constants';
 import { AiController } from './ai.controller';
 import { AiService } from './ai.service';

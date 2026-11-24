@@ -2,10 +2,16 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AssetItemService } from './asset-item.service';
 import { AssetItemController } from './asset-item.controller';
-import { Item, ItemSchema } from 'src/schemas/item.schema';
-import { Asset, AssetSchema } from 'src/schemas/asset.schema';
-import { Location, LocationSchema } from 'src/schemas/location.schema';
-import { User, UserSchema } from 'src/schemas/user.schema';
+import {
+  Item,
+  ItemSchema,
+  Asset,
+  AssetSchema,
+  Location,
+  LocationSchema,
+  User,
+  UserSchema,
+} from 'src/schemas';
 
 @Module({
   imports: [

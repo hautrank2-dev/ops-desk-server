@@ -19,8 +19,7 @@ import {
 } from 'rxjs';
 import { UploadService } from 'src/services/upload.service';
 import { CreateAssetItemDto } from './dto/create-asset-item.dto';
-import { Asset } from 'src/schemas/asset.schema';
-import { Item, ItemStatus } from 'src/schemas/item.schema';
+import { Asset, Item, ItemStatus } from 'src/schemas';
 import { generateSerialNumber } from 'src/utils/generate';
 import { Model, Types } from 'mongoose';
 import { AssetQueryDto } from './dto/asset-query.dto';

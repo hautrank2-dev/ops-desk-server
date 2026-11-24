@@ -1,7 +1,6 @@
 import { Types } from 'mongoose';
 import { z } from 'zod';
-import { Ticket } from 'src/schemas/ticket.schema';
-import { TicketComment } from 'src/schemas/ticket-comment.schema';
+import { Ticket, TicketComment } from 'src/schemas';
 import { AiTool } from './types';
 import { daysBetween } from './shared';
 

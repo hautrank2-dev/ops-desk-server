@@ -18,6 +18,7 @@ import { TicketCommentModule } from './modules/ticket-comment/ticket-comment.mod
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { AiModule } from './modules/ai/ai.module';
 import { VmsModule } from './modules/vms/vms.module';
+import { AgentModule } from './modules/agent/agent.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { VmsModule } from './modules/vms/vms.module';
     DashboardModule,
     AiModule,
     VmsModule,
+    AgentModule,
   ],
   controllers: [AppController],
   providers: [

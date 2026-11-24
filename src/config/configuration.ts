@@ -23,4 +23,9 @@ export default () => ({
     effortFix: 'high',
     maxTokens: 16000,
   },
+  agent: {
+    url: process.env.AGENT_URL || 'http://localhost:11434',
+    model: process.env.AGENT_MODEL || 'qwen3',
+  },
 });
+

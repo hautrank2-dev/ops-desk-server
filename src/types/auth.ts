@@ -1,4 +1,4 @@
-import { UserRole } from 'src/schemas/user.schema';
+import { UserRole } from 'src/schemas';
 
 export type JwtPayload = {
   userId: string;

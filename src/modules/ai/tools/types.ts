@@ -1,9 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import type { Model } from 'mongoose';
 import type { z } from 'zod';
-import type { Ticket } from 'src/schemas/ticket.schema';
-import type { TicketComment } from 'src/schemas/ticket-comment.schema';
-import type { User } from 'src/schemas/user.schema';
+import type { Ticket, TicketComment, User } from 'src/schemas';
 
 export interface AiToolDeps {
   ticketModel: Model<Ticket>;

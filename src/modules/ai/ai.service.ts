@@ -9,10 +9,10 @@ import {
   AiConversation,
   AiConversationDocument,
   AiMessage,
-} from 'src/schemas/ai-conversation.schema';
-import { Ticket } from 'src/schemas/ticket.schema';
-import { TicketComment } from 'src/schemas/ticket-comment.schema';
-import { User } from 'src/schemas/user.schema';
+  Ticket,
+  TicketComment,
+  User,
+} from 'src/schemas';
 import { TableResponse } from 'src/types/response';
 import { QueryPagination } from 'src/types/query';
 import { ANTHROPIC_CLIENT } from './ai.constants';

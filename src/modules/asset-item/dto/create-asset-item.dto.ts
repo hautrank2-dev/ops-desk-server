@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsString } from 'class-validator';
-import { ItemStatus } from 'src/schemas/item.schema';
+import { ItemStatus } from 'src/schemas';
 
 export class CreateAssetItemDto {
   @ApiPropertyOptional()

@@ -6,7 +6,7 @@ import {
   IsOptional,
   IsString,
 } from 'class-validator';
-import { AssetType } from 'src/schemas/asset.schema';
+import { AssetType } from 'src/schemas';
 import { QueryCommon } from 'src/types/query';
 
 // Asset only populates user refs; it consumes the generic `populations`

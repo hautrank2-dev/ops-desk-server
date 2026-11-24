@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { z } from 'zod';
-import { TicketStatus } from 'src/schemas/ticket.schema';
+import { TicketStatus } from 'src/schemas';
 import { escapeRegex } from 'src/utils/query';
 import { AiTool } from './types';
 

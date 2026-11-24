@@ -1,4 +1,4 @@
-import { User, UserRole, UserStatus } from 'src/schemas/user.schema';
+import { User, UserRole, UserStatus } from 'src/schemas';
 
 export type UserDto = User;
 

@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBooleanString, IsIn, IsOptional, IsString } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { FloorType } from 'src/schemas/location.schema';
+import { FloorType } from 'src/schemas';
 import { QueryPagination } from 'src/types/query';
 
 export class LocationQueryDto extends QueryPagination {

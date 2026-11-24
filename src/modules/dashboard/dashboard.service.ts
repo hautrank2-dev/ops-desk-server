@@ -1,15 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { QueryFilter, Model, Types } from 'mongoose';
-import { Asset } from 'src/schemas/asset.schema';
-import { Item, ItemStatus } from 'src/schemas/item.schema';
-import { Location } from 'src/schemas/location.schema';
 import {
+  Asset,
+  Item,
+  ItemStatus,
+  Location,
   Ticket,
   TicketPriority,
   TicketStatus,
-} from 'src/schemas/ticket.schema';
-import { User } from 'src/schemas/user.schema';
+  User,
+} from 'src/schemas';
 
 type CountBucket = { _id: string | null; count: number };
 

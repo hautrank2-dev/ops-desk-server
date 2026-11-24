@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
-import { FloorType } from 'src/schemas/location.schema';
+import { FloorType } from 'src/schemas';
 
 export class CreateLocationDto {
   @ApiProperty()

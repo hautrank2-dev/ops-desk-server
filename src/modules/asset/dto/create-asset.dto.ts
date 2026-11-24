@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsString, IsUrl } from 'class-validator';
-import { AssetType } from 'src/schemas/asset.schema';
+import { AssetType } from 'src/schemas';
 
 export class CreateAssetDto {
   @ApiProperty()

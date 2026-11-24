@@ -10,7 +10,7 @@ import { switchMap, map } from 'rxjs/operators';
 
 import { CreateDepartmentDto } from './dto/create-department.dto';
 import { UpdateDepartmentDto } from './dto/update-department.dto';
-import { Department } from 'src/schemas/department.schema';
+import { Department } from 'src/schemas';
 
 @Injectable()
 export class DepartmentService {

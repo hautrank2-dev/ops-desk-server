@@ -9,11 +9,7 @@ import {
   IsOptional,
   IsString,
 } from 'class-validator';
-import {
-  TicketPriority,
-  TicketStatus,
-  TicketType,
-} from 'src/schemas/ticket.schema';
+import { TicketPriority, TicketStatus, TicketType } from 'src/schemas';
 
 export class CreateTicketDto {
   @ApiProperty({ example: 'Camera cổng A mất tín hiệu' })

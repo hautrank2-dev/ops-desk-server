@@ -7,7 +7,13 @@ import {
 import { CreateTicketDto } from './dto/create-ticket.dto';
 import { UpdateTicketDto } from './dto/update-ticket.dto';
 import { InjectModel } from '@nestjs/mongoose';
-import { Ticket, TicketDocument } from 'src/schemas/ticket.schema';
+import {
+  Ticket,
+  TicketDocument,
+  ItemStatus,
+  TicketPriority,
+  TicketStatus,
+} from 'src/schemas';
 import { Model, QueryFilter, Types } from 'mongoose';
 import {
   catchError,
@@ -29,8 +35,6 @@ import {
   TicketAssetItemQueryDto,
 } from './dto/ticket-item.dto';
 import { AssetItemService } from '../asset-item/asset-item.service';
-import { ItemStatus } from 'src/schemas/item.schema';
-import { TicketPriority, TicketStatus } from 'src/schemas/ticket.schema';
 import { escapeRegex } from 'src/utils/query';
 
 // Enum fields are sorted by business rank, not alphabetically.

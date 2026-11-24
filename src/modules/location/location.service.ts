@@ -7,11 +7,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { from, map, of, switchMap, throwError } from 'rxjs';
-import {
-  FloorType,
-  Location,
-  LocationDocument,
-} from 'src/schemas/location.schema';
+import { FloorType, Location, LocationDocument } from 'src/schemas';
 import { CreateLocationDto } from './dto/create-location.dto';
 import { UpdateLocationDto } from './dto/update-location.dto';
 import { LocationQueryDto } from './dto/location-query.dto';

@@ -6,10 +6,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { forkJoin, from, map, Observable, of, switchMap } from 'rxjs';
-import {
-  TicketComment,
-  TicketCommentDocument,
-} from 'src/schemas/ticket-comment.schema';
+import { TicketComment, TicketCommentDocument } from 'src/schemas';
 import { UploadService } from 'src/services/upload.service';
 import { CreateTicketCommentDto } from './dto/create-ticket-comment.dto';
 import { UpdateTicketCommentDto } from './dto/update-ticket-comment.dto';

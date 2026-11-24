@@ -8,12 +8,7 @@ import {
   IsString,
   Min,
 } from 'class-validator';
-import {
-  UserRole,
-  UserRoles,
-  UserStatus,
-  UserStatusEnum,
-} from 'src/schemas/user.schema';
+import { UserRole, UserRoles, UserStatus, UserStatusEnum } from 'src/schemas';
 
 // No pagination defaults on purpose: without `page` the endpoint keeps
 // returning a plain array (mobile app still relies on that).

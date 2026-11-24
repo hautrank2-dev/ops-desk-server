@@ -1,11 +1,6 @@
 import { QueryFilter } from 'mongoose';
 import { z } from 'zod';
-import {
-  Ticket,
-  TicketPriority,
-  TicketStatus,
-  TicketType,
-} from 'src/schemas/ticket.schema';
+import { Ticket, TicketPriority, TicketStatus, TicketType } from 'src/schemas';
 import { escapeRegex } from 'src/utils/query';
 import { AiTool } from './types';
 import {

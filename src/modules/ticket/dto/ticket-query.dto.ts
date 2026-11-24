@@ -7,11 +7,7 @@ import {
   IsOptional,
   IsString,
 } from 'class-validator';
-import {
-  TicketPriority,
-  TicketStatus,
-  TicketType,
-} from 'src/schemas/ticket.schema';
+import { TicketPriority, TicketStatus, TicketType } from 'src/schemas';
 import { QueryPagination } from 'src/types/query';
 import { ToArrayQuery, ToStringArrayQuery } from 'src/utils/transform';
 

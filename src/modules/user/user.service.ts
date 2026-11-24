@@ -16,7 +16,7 @@ import {
   throwError,
 } from 'rxjs';
 import { InjectModel } from '@nestjs/mongoose';
-import { User, UserDocument } from 'src/schemas/user.schema';
+import { User, UserDocument } from 'src/schemas';
 import { Model } from 'mongoose';
 import { UserQueryModel } from './dto/user.dto';
 import { UserQueryDto } from './dto/user-query.dto';

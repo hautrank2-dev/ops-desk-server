@@ -7,7 +7,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { UserRole, UserRoles } from 'src/schemas/user.schema';
+import { UserRole, UserRoles } from 'src/schemas';
 
 export class UpdateUserDto {
   @IsOptional()

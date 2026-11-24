@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsArray, IsEnum, IsOptional, IsString } from 'class-validator';
-import { ItemStatus } from 'src/schemas/item.schema';
+import { ItemStatus } from 'src/schemas';
 import { QueryPagination } from 'src/types/query';
 import { ToStringArrayQuery } from 'src/utils/transform';
 

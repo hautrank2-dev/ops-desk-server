@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { UserRoles } from 'src/schemas/user.schema';
+import { UserRoles } from 'src/schemas';
 import { escapeRegex } from 'src/utils/query';
 import { nullableEnum } from './shared';
 import { AiTool } from './types';

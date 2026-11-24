@@ -12,7 +12,7 @@ import {
   AssetItemQueryPopulation,
 } from './dto/asset-item-query.dto';
 import { UpdateAssetItemDto } from './dto/update-asset-item.dto';
-import { Item, ItemDocument } from 'src/schemas/item.schema';
+import { Item, ItemDocument } from 'src/schemas';
 import { QueryPopulateModel } from 'src/types/query';
 
 @Injectable()
