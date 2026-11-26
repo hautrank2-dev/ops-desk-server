@@ -25,7 +25,7 @@ export default () => ({
   },
   agent: {
     url: process.env.AGENT_URL || 'http://localhost:11434',
-    model: process.env.AGENT_MODEL || 'qwen3',
+    model: process.env.AGENT_MODEL || 'qwen3:4b',
   },
 });
 

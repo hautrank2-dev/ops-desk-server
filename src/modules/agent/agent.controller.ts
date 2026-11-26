@@ -36,7 +36,7 @@ export class AgentController {
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders();
 
-    await this.agentService.streamChat(userId, dto, req, res);
+    await this.agentService.streamChat(userId, dto, res);
   }
 
   private requireUserId(req: Request): string {
@@ -46,4 +46,3 @@ export class AgentController {
     return req.payload.userId;
   }
 }
-
