@@ -8,6 +8,7 @@ import {
   nullableEnum,
   nullableEnumArray,
   OPEN_STATUSES,
+  truncatedNote,
 } from './shared';
 
 const PRIORITY_RANK = Object.values(TicketPriority);
@@ -131,6 +132,7 @@ export const searchTicketsTool: AiTool<typeof input> = {
     return {
       total,
       returned: docs.length,
+      ...truncatedNote(total, docs.length),
       items: docs.map(t => {
         const assignee = t.assigneeId as unknown as { name?: string } | null;
         const overdueDays =

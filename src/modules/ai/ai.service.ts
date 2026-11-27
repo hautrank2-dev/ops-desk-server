@@ -9,6 +9,8 @@ import {
   AiConversation,
   AiConversationDocument,
   AiMessage,
+  Asset,
+  Item,
   Ticket,
   TicketComment,
   User,
@@ -58,8 +60,16 @@ export class AiService {
     @InjectModel(Ticket.name) ticketModel: Model<Ticket>,
     @InjectModel(TicketComment.name) commentModel: Model<TicketComment>,
     @InjectModel(User.name) userModel: Model<User>,
+    @InjectModel(Asset.name) assetModel: Model<Asset>,
+    @InjectModel(Item.name) itemModel: Model<Item>,
   ) {
-    this.toolDeps = { ticketModel, commentModel, userModel };
+    this.toolDeps = {
+      ticketModel,
+      commentModel,
+      userModel,
+      assetModel,
+      itemModel,
+    };
   }
 
   async checkHealth(): Promise<AiHealth> {

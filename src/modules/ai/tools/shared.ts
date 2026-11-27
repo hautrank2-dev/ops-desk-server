@@ -22,6 +22,15 @@ export const nullableEnumArray = (values: string[], description?: string) => ({
   ...(description ? { description } : {}),
 });
 
+// A small model tends to count the listed rows instead of reading `total`, so a
+// cut-off result says it in words.
+export const truncatedNote = (total: number, returned: number) =>
+  returned < total
+    ? {
+        note: `${total} records match; only ${returned} are listed here. The count is ${total}.`,
+      }
+    : {};
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const daysBetween = (from: Date | undefined, to = new Date()) =>

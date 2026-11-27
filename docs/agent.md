@@ -6,6 +6,8 @@ tại `http://localhost:11434`.
 > Ollama chỉ có HTTP (không HTTPS) và **không có xác thực**. Chỉ gọi qua `localhost`
 > hoặc mạng riêng (Tailscale). Không mở cổng này ra Internet.
 
+Mục 1–10 nói về API của Ollama. Cách module `agent` của OpsDesk dùng nó: mục 11–13.
+
 ## 1. Cấu hình
 
 | Biến môi trường | Ý nghĩa | Ví dụ |
@@ -49,7 +51,7 @@ curl -s http://localhost:11434/api/tags   # model đã pull
 curl -s http://localhost:11434/api/ps     # model đang nạp (rỗng = đang rảnh, không phải lỗi)
 ```
 
-Kiểm tra model trả lời được (giống `checkHealth` của module `agent`):
+Kiểm tra model trả lời được (module `agent` chỉ kiểm tra `/api/tags`, xem mục 11):
 
 ```bash
 curl -s http://localhost:11434/v1/chat/completions \
@@ -111,7 +113,7 @@ Các tham số hay dùng:
 
 | Tham số | Ý nghĩa |
 |---|---|
-| `think` | `false` tắt chế độ suy nghĩ của Qwen3 (nhanh hơn, ít lỗi vòng lặp) |
+| `think` | `true` trả phần suy nghĩ riêng ở `message.thinking`. Module `agent` luôn gửi `true` vì với `false`, `qwen3` để lộ phần suy nghĩ vào `content` |
 | `keep_alive` | Giữ model trong VRAM bao lâu (`"10m"`, `"1h"`, `-1` = mãi mãi) |
 | `options.temperature` | Thấp (0–0.3) cho tool calling để tham số ổn định |
 | `options.num_ctx` | Độ dài context. Mặc định thấp, nên tăng (ví dụ 8192) khi có tool schema và dữ liệu DB |
@@ -169,7 +171,7 @@ Kết quả: `embeddings` là mảng vector, mỗi phần tử ứng với một
 
 ## 8. Gọi từ NestJS
 
-Cách đơn giản nhất: SDK `openai` trỏ vào Ollama (cùng client chạy được với Groq, OpenRouter, vLLM).
+Module `agent` dùng `@nestjs/http-client` gọi `/api/chat` (mục 11). Ngoài ra, cách đơn giản nhất: SDK `openai` trỏ vào Ollama (cùng client chạy được với Groq, OpenRouter, vLLM).
 
 ```ts
 import OpenAI from 'openai';
@@ -217,3 +219,137 @@ Dấu `\"` trong `curl.exe` dễ bị PowerShell làm hỏng, dùng `Invoke-Rest
 | Chậm bất thường | Đang chạy bằng CPU. Kiểm tra `ollama ps`, cột `PROCESSOR` phải là `100% GPU` |
 | Model không gọi tool | Model không hỗ trợ tool, hoặc quá nhỏ. Thử model lớn hơn (`qwen3:8b`, `qwen3:14b`) |
 | Trả lời bị cắt hoặc quên ngữ cảnh | `num_ctx` quá thấp, tăng lên |
+
+## 11. Module `agent` trong OpsDesk
+
+Code ở `src/modules/agent`. Chat widget của client gọi module này.
+
+### Endpoint
+
+| Method | Endpoint | Xác thực | Trả về |
+|---|---|---|---|
+| GET | `/api/agent/health` | không | `{ model, reachable, installed, ok, available, error? }` |
+| POST | `/api/agent/chat` | `Authorization: Bearer <token>` | SSE |
+
+Body của `/api/agent/chat`:
+
+```json
+{
+  "message": "UPS-APC-1500 có bao nhiêu cái?",
+  "conversationId": "<tuỳ chọn, để hỏi tiếp>",
+  "context": { "route": "/tickets", "ticketId": "<tuỳ chọn>" }
+}
+```
+
+### SSE event
+
+| Event | Data | Khi nào |
+|---|---|---|
+| `meta` | `{ conversationId }` | Đã có hội thoại |
+| `thinking` | `{ text }` | Model đang suy nghĩ (client không hiển thị vì quá dài) |
+| `text` | `{ text }` | Từng đoạn câu trả lời |
+| `tool` | `{ id, name, status }` | `status`: `running`, `done`, `error` |
+| `card` | `{ type, data }` | Tool cần UI vẽ card (ranking, chọn user) |
+| `done` | `{ usage: { input_tokens, output_tokens } }` | Kết thúc |
+| `error` | `{ message }` | Lỗi |
+
+### Luồng xử lý
+
+1. `checkModel`: Ollama còn sống và model đã pull (`GET /api/tags`).
+2. Tạo mới hoặc đọc hội thoại, ghép system prompt, lịch sử và câu hỏi.
+3. Gọi `/api/chat` (stream), chuyển `thinking` và `text` về client.
+4. Nếu model trả `tool_calls`: kiểm tra tham số bằng zod, chạy tool, gửi kết quả lại bằng
+   message `{ "role": "tool", "tool_name": "...", "content": "..." }`, quay lại bước 3.
+5. Không còn `tool_calls` thì lưu câu hỏi và câu trả lời. Đọc lại qua `/api/ai/conversations`.
+
+Khác với `/v1/chat/completions` ở mục 6: `arguments` của `/api/chat` là object (không phải
+chuỗi JSON) và kết quả tool dùng `tool_name`, không dùng `tool_call_id`.
+
+Model local hay bỏ qua tham số không dùng, nên trước khi validate server điền `null`
+cho mọi key còn thiếu.
+
+### Giới hạn
+
+Hằng số ở đầu `agent.service.ts`:
+
+| Hằng số | Giá trị | Ý nghĩa |
+|---|---|---|
+| `MAX_TOOL_ROUNDS` | 8 | Số vòng gọi tool; vòng cuối không gửi tool |
+| `MAX_HISTORY_MESSAGES` | 20 | Số message cũ gửi kèm |
+| `NUM_CTX` | 8192 | Context của model |
+| `NUM_PREDICT` | 4096 | Token output tối đa, tính cả phần suy nghĩ |
+| `HEADERS_TIMEOUT_MS` | 90 000 | Chờ Ollama phản hồi (gồm thời gian nạp model) |
+| `TOTAL_TIMEOUT_MS` | 180 000 | Tổng thời gian cho một câu hỏi |
+
+## 12. Tool
+
+Tool nằm ở `src/modules/ai/tools`, dùng chung cho `agent` (Ollama) và `ai` (Claude).
+
+| Tool | Loại | Việc làm |
+|---|---|---|
+| `search_tickets` | đọc | Tìm ticket theo bộ lọc |
+| `get_ticket` | đọc | Chi tiết một ticket |
+| `get_ticket_stats` | đọc | Đếm ticket theo nhóm |
+| `search_users` | đọc | Tìm user |
+| `search_assets` | đọc | Tìm asset, kèm item nếu cần |
+| `present_ranking` | UI | Hiện card xếp hạng, không đọc DB |
+| `assign_ticket` | **ghi** | Gán người xử lý ticket |
+
+### `search_assets`
+
+| Tham số | Kiểu | Ý nghĩa |
+|---|---|---|
+| `code`, `name`, `vendor`, `model` | string | Tìm một phần, không phân biệt hoa thường |
+| `type` | mảng `AssetType` | `Device`, `Appliance`, `Furniture`, `IT`, `Facility` |
+| `active` | boolean | Mặc định `true` |
+| `createdBy` | string | User id |
+| `sortBy` | enum | `createdAt` (mặc định), `updatedAt`, `code`, `name`, `type`, `active` |
+| `order` | `asc` / `desc` | Mặc định `desc` |
+| `itemCount` | boolean | Thêm `itemCount` cho mỗi asset |
+| `includeItems` | boolean | Thêm danh sách `items` và `itemCount` |
+| `limit` | số nguyên | Mặc định 20, tối đa 50; có `includeItems` thì tối đa 5 |
+
+Mọi tham số nhận `null` nếu không dùng. Mỗi asset trả tối đa 10 item (`itemCount` vẫn là
+tổng số).
+
+Kết quả:
+
+```jsonc
+{
+  "total": 1,     // số asset khớp bộ lọc
+  "returned": 1,  // số asset trong lần trả này
+  // "note": chỉ có khi returned < total, nhắc model đếm theo total
+  // (search_tickets cũng vậy)
+  "assets": [
+    {
+      "id": "...", "code": "UPS-APC-1500", "name": "...", "type": "...",
+      "vendor": "...", "model": "...", "active": true,
+      "itemCount": 4,  // khi có itemCount hoặc includeItems
+      "items": [       // khi có includeItems
+        { "id": "...", "code": "...", "status": "...", "serialNumber": "...", "note": "..." }
+      ]
+    }
+  ]
+}
+```
+
+`aggregate()` không tự ép kiểu như `find()` (ví dụ chuỗi `createdBy` thành ObjectId), nên
+filter được ép bằng `assetModel.find().cast()` trước khi đưa vào `$match`. `$lookup` đặt sau
+`$limit` để chỉ join các asset được trả về.
+
+## 13. Thêm một tool mới
+
+1. Tạo `src/modules/ai/tools/<ten>.tool.ts`, export một `AiTool`.
+2. `input` (zod): tham số không bắt buộc dùng `.nullable()`.
+3. `definition`: `strict: true`, mọi key đều nằm trong `required`, enum nullable dùng
+   `nullableEnum` / `nullableEnumArray`. Mô tả nói rõ **khi nào không** đặt tham số.
+4. `run`: giới hạn `limit`, chỉ trả field cần thiết, trả cả `total` nếu là tìm kiếm.
+5. Đăng ký vào `AI_TOOLS` trong `tools/index.ts`.
+6. Cần model Mongoose mới: thêm vào `AiToolDeps` (`types.ts`), `toolDeps` của **cả hai**
+   service và `MongooseModule.forFeature` của **cả hai** module.
+7. Cập nhật **cả hai** system prompt: `agent/prompts/system.ts` và `ai/prompts/system.ts`.
+8. Client: thêm nhãn vào `TOOL_LABELS` trong `src/components/ai/chat-widget/index.tsx`.
+9. Cập nhật `docs/ai-architecture.html` và bảng ở mục 12.
+
+Với model nhỏ, kiểm tra bằng câu hỏi thật: nó chọn đúng tool chưa, có tự thêm bộ lọc không,
+con số trong câu trả lời có khớp kết quả tool không.

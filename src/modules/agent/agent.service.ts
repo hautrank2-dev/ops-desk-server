@@ -18,6 +18,8 @@ import {
   AiConversation,
   AiConversationDocument,
   AiMessage,
+  Asset,
+  Item,
   Ticket,
   TicketComment,
   User,
@@ -26,6 +28,7 @@ import { AI_TOOL_MAP, AI_TOOLS, AiToolDeps } from '../ai/tools';
 import { AgentChatDto } from './dto/chat.dto';
 import { AgentModelStatus, OllamaTagsResponse } from './dto/model-status.dto';
 import {
+  ChatRoundResult,
   OllamaChatChunk,
   OllamaMessage,
   OllamaTool,
@@ -62,8 +65,16 @@ export class AgentService {
     @InjectModel(Ticket.name) ticketModel: Model<Ticket>,
     @InjectModel(TicketComment.name) commentModel: Model<TicketComment>,
     @InjectModel(User.name) userModel: Model<User>,
+    @InjectModel(Asset.name) assetModel: Model<Asset>,
+    @InjectModel(Item.name) itemModel: Model<Item>,
   ) {
-    this.toolDeps = { ticketModel, commentModel, userModel };
+    this.toolDeps = {
+      ticketModel,
+      commentModel,
+      userModel,
+      assetModel,
+      itemModel,
+    };
   }
 
   // SSE: meta (conversationId) -> (thinking | text | tool | card)* ->
@@ -140,7 +151,7 @@ export class AgentService {
         createdAt: new Date(),
       };
 
-      const tools = this.toOllamaTools();
+      const tools = this.getOllamaTool();
       const usage = { input_tokens: 0, output_tokens: 0 };
       const texts: string[] = [];
       const cards: AiCard[] = [];
@@ -269,7 +280,7 @@ export class AgentService {
     body: { model: string; messages: OllamaMessage[]; tools?: OllamaTool[] },
     signal: AbortSignal,
     writeEvent: WriteEvent,
-  ) {
+  ): Promise<ChatRoundResult> {
     const response = await this.agentHttpClient.post('/api/chat', {
       json: {
         ...body,
@@ -352,7 +363,7 @@ export class AgentService {
   }
 
   // Same tools as the Claude assistant, in Ollama's function format
-  private toOllamaTools(): OllamaTool[] {
+  private getOllamaTool(): OllamaTool[] {
     return AI_TOOLS.map(({ definition }) => ({
       type: 'function',
       function: {

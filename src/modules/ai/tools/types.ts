@@ -1,13 +1,14 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import type { Model } from 'mongoose';
 import type { z } from 'zod';
-import type { Ticket, TicketComment, User } from 'src/schemas';
+import type { Asset, Item, Ticket, TicketComment, User } from 'src/schemas';
 
 export interface AiToolDeps {
   ticketModel: Model<Ticket>;
   commentModel: Model<TicketComment>;
   userModel: Model<User>;
-  // User đang chat — bắt buộc cho tool ghi (updatedBy).
+  assetModel: Model<Asset>;
+  itemModel: Model<Item>;
   userId?: string;
 }
 

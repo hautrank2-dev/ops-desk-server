@@ -27,3 +27,12 @@ export interface OllamaChatChunk {
   eval_count?: number;
   error?: string;
 }
+
+// One `/api/chat` call, assembled from all its chunks
+export interface ChatRoundResult {
+  message: OllamaMessage;
+  // `stop`, or `length` when the answer hit `num_predict`
+  doneReason?: string;
+  inputTokens: number;
+  outputTokens: number;
+}

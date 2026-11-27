@@ -31,6 +31,11 @@
   }
   ul.legend{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px 20px;font-size:13px;color:var(--muted)}
   ul.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1px solid}
+  h2{font-size:17px;font-weight:500;margin:28px 0 4px}
+  code{font-family:ui-monospace,Consolas,monospace;font-size:.92em}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;vertical-align:top;padding:6px 8px 6px 0;border-bottom:1px solid var(--box-s)}
+  th{font-weight:500}
 </style>
 </head>
 <body>
@@ -101,7 +106,7 @@
 <g class="c-coral">
 <rect x="80" y="364" width="164" height="48" rx="8" stroke-width="0.5"/>
 <text class="th" x="162" y="380" text-anchor="middle" dominant-baseline="central">tools</text>
-<text class="ts" x="162" y="397" text-anchor="middle" dominant-baseline="central">6 strict schemas</text>
+<text class="ts" x="162" y="397" text-anchor="middle" dominant-baseline="central">7 strict schemas</text>
 </g>
 <g class="c-coral">
 <rect x="258" y="364" width="164" height="48" rx="8" stroke-width="0.5"/>
@@ -127,7 +132,7 @@
 <g class="c-coral">
 <rect x="80" y="500" width="210" height="48" rx="8" stroke-width="0.5"/>
 <text class="th" x="185" y="516" text-anchor="middle" dominant-baseline="central">Retrieval tools (agentic RAG)</text>
-<text class="ts" x="185" y="533" text-anchor="middle" dominant-baseline="central">4 live DB lookups</text>
+<text class="ts" x="185" y="533" text-anchor="middle" dominant-baseline="central">5 live DB lookups</text>
 </g>
 <g class="c-coral">
 <rect x="305" y="500" width="150" height="48" rx="8" stroke-width="0.5"/>
@@ -157,7 +162,7 @@
 <g class="box">
 <rect x="350" y="690" width="270" height="52" rx="8" stroke-width="0.5"/>
 <text class="th" x="485" y="707" text-anchor="middle" dominant-baseline="central">MongoDB</text>
-<text class="ts" x="485" y="725" text-anchor="middle" dominant-baseline="central">tickets · users · conversations</text>
+<text class="ts" x="485" y="725" text-anchor="middle" dominant-baseline="central">tickets · assets · users · conversations</text>
 </g>
 </svg>
 
@@ -166,6 +171,24 @@
   <li><i style="background:#eeedfe;border-color:#534ab7"></i>Server / Claude</li>
   <li><i style="background:#faece7;border-color:#993c1d"></i>AI concepts: tool use, system, streaming</li>
 </ul>
+
+<h2>Tools</h2>
+<p class="sub">Defined in <code>src/modules/ai/tools</code> and registered in <code>AI_TOOLS</code>.</p>
+<table>
+  <thead><tr><th>Tool</th><th>Kind</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>search_tickets</code></td><td>Read</td><td>Filtered ticket list as compact rows (open statuses by default)</td></tr>
+    <tr><td><code>get_ticket</code></td><td>Read</td><td>One ticket with its asset items and comment thread</td></tr>
+    <tr><td><code>get_ticket_stats</code></td><td>Read</td><td>Ticket counts by status, priority, type or assignee</td></tr>
+    <tr><td><code>search_users</code></td><td>Read</td><td>Active users by name, username or email</td></tr>
+    <tr><td><code>search_assets</code></td><td>Read</td><td>Filtered asset list, optionally with item count or items</td></tr>
+    <tr><td><code>present_ranking</code></td><td>UI</td><td>Shows a ranked ticket card, no database access</td></tr>
+    <tr><td><code>assign_ticket</code></td><td>Write</td><td>Sets a ticket's assignee</td></tr>
+  </tbody>
+</table>
+
+<h2>Self-hosted agent</h2>
+<p class="sub"><code>POST /api/agent/chat</code> (<code>src/modules/agent</code>) runs the same tools and SSE events on a local Ollama model, and the chat widget currently calls it. See <code>docs/agent.md</code>.</p>
 </main>
 </body>
 </html>
