@@ -18,6 +18,7 @@ export class AgentController {
   constructor(private readonly agentService: AgentService) {}
 
   @Get('health')
+  @UseGuards(ValidTokenGuard)
   checkHealth() {
     return this.agentService.checkHealth();
   }

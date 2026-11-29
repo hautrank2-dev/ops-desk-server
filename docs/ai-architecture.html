@@ -137,7 +137,7 @@
 <g class="c-coral">
 <rect x="305" y="500" width="150" height="48" rx="8" stroke-width="0.5"/>
 <text class="th" x="380" y="516" text-anchor="middle" dominant-baseline="central">present_ranking</text>
-<text class="ts" x="380" y="533" text-anchor="middle" dominant-baseline="central">UI tool, no DB</text>
+<text class="ts" x="380" y="533" text-anchor="middle" dominant-baseline="central">UI tool, DB-checked</text>
 </g>
 <g class="c-coral">
 <rect x="470" y="500" width="130" height="48" rx="8" stroke-width="0.5"/>
@@ -177,13 +177,25 @@
 <table>
   <thead><tr><th>Tool</th><th>Kind</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr><td><code>search_tickets</code></td><td>Read</td><td>Filtered ticket list as compact rows (open statuses by default)</td></tr>
-    <tr><td><code>get_ticket</code></td><td>Read</td><td>One ticket with its asset items and comment thread</td></tr>
+    <tr><td><code>search_tickets</code></td><td>Read</td><td>Filtered ticket list as compact rows (open statuses by default; no due date sorts last)</td></tr>
+    <tr><td><code>get_ticket</code></td><td>Read</td><td>One ticket with its asset items and latest comments</td></tr>
     <tr><td><code>get_ticket_stats</code></td><td>Read</td><td>Ticket counts by status, priority, type or assignee</td></tr>
     <tr><td><code>search_users</code></td><td>Read</td><td>Active users by name, username or email</td></tr>
     <tr><td><code>search_assets</code></td><td>Read</td><td>Filtered asset list, optionally with item count or items</td></tr>
-    <tr><td><code>present_ranking</code></td><td>UI</td><td>Shows a ranked ticket card, no database access</td></tr>
+    <tr><td><code>present_ranking</code></td><td>UI</td><td>Shows a ranked ticket card; ticket fields are read from the database, unknown tickets are dropped</td></tr>
     <tr><td><code>assign_ticket</code></td><td>Write</td><td>Sets a ticket's assignee</td></tr>
+  </tbody>
+</table>
+
+<h2>Access, limits and cancellation</h2>
+<table>
+  <thead><tr><th>Topic</th><th>Behaviour</th></tr></thead>
+  <tbody>
+    <tr><td>Authentication</td><td>Every <code>/api/ai</code> route needs a valid token, including <code>GET /api/ai/health</code> (401 when it is invalid or expired)</td></tr>
+    <tr><td>Health check</td><td>Retrieves the fast model through the Models API: verifies the key and model access without using tokens (it does not test generation or credit balance)</td></tr>
+    <tr><td>Rate limit</td><td><code>POST /api/ai/chat</code>: <code>AI_CHAT_LIMIT_PER_HOUR</code> questions (default 30) per user in a sliding hour, then 429. Kept in memory, per server instance</td></tr>
+    <tr><td>Client disconnect</td><td>Aborts the Claude request and starts no further round</td></tr>
+    <tr><td>Unfinished answer</td><td>After an error or disconnect, completed text, cards and data changes are saved as one plain-text turn; after a refusal, only if data changed</td></tr>
   </tbody>
 </table>
 

@@ -102,18 +102,20 @@ export const searchTicketsTool: AiTool<typeof input> = {
         {
           $addFields: {
             _rank: { $indexOfArray: [PRIORITY_RANK, '$priority'] },
+            // MongoDB sorts a missing date first; those tickets go last
+            _noDue: { $cond: [{ $ifNull: ['$dueAt', false] }, 0, 1] },
           },
         },
         {
           $sort:
             sortBy === 'priority'
-              ? { _rank: -1, dueAt: 1 }
+              ? { _rank: -1, _noDue: 1, dueAt: 1 }
               : sortBy === 'dueAt'
-                ? { dueAt: 1 }
+                ? { _noDue: 1, dueAt: 1 }
                 : { [sortBy]: -1 },
         },
         { $limit: limit },
-        { $project: { _rank: 0, description: 0, imageUrls: 0 } },
+        { $project: { _rank: 0, _noDue: 0, description: 0, imageUrls: 0 } },
       ]),
     ]);
     await ticketModel.populate(docs, { path: 'assigneeId', select: 'name' });

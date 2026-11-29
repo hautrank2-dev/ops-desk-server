@@ -32,8 +32,7 @@ export class AdminGuard implements CanActivate {
     const payload = request.payload;
 
     if (!payload) {
-      new UnauthorizedException('Invalid or expired token');
-      return false;
+      throw new UnauthorizedException('Invalid or expired token');
     }
 
     if (payload.role !== 'admin') {

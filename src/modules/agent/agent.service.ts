@@ -25,6 +25,7 @@ import {
   User,
 } from 'src/schemas';
 import { AI_TOOL_MAP, AI_TOOLS, AiToolDeps } from '../ai/tools';
+import { estimateTokens, fitContext } from './context-budget';
 import { AgentChatDto } from './dto/chat.dto';
 import { AgentModelStatus, OllamaTagsResponse } from './dto/model-status.dto';
 import {
@@ -34,15 +35,13 @@ import {
   OllamaTool,
   OllamaToolCall,
 } from './dto/ollama.dto';
+import { toHistoryTurns } from './history';
 import { AGENT_SYSTEM_PROMPT } from './prompts/system';
 
 // Max tool rounds per question; the last round sends no tools, so the model
 // has to answer with text.
 const MAX_TOOL_ROUNDS = 8;
 const MAX_HISTORY_MESSAGES = 20;
-// Ollama's default context is small and it truncates silently; the system
-// prompt, tool schemas and ticket lists need more room.
-const NUM_CTX = 8192;
 // Thinking tokens count against this limit too
 const NUM_PREDICT = 4096;
 // Wait for the response headers (includes loading the model into memory)
@@ -51,6 +50,19 @@ const HEADERS_TIMEOUT_MS = 90_000;
 const TOTAL_TIMEOUT_MS = 180_000;
 
 type WriteEvent = (event: string, data: unknown) => void;
+
+// What the current question has produced so far, so that it can be stored even
+// when answering it fails
+interface PendingTurn {
+  conversation: AiConversationDocument;
+  userMessage: AiMessage;
+  title: string;
+  texts: string[];
+  cards: AiCard[];
+  // One sentence per change a tool made to the data
+  changes: string[];
+  saveAttempted: boolean;
+}
 
 @Injectable()
 export class AgentService {
@@ -99,6 +111,7 @@ export class AgentService {
       clientAbort.signal,
       AbortSignal.timeout(TOTAL_TIMEOUT_MS),
     ]);
+    let pending: PendingTurn | undefined;
 
     try {
       const modelName = this.getModelName();
@@ -139,37 +152,62 @@ export class AgentService {
         contextLines.push(`Ticket: ${dto.context.ticketId}`);
       const userContent = `${contextLines.join('\n')}\n\n${dto.message}`;
 
-      const messages: OllamaMessage[] = [
-        { role: 'system', content: AGENT_SYSTEM_PROMPT },
-        ...this.toHistory(conversation.messages),
-        { role: 'user', content: userContent },
-      ];
-      const userMessage: AiMessage = {
-        role: 'user',
-        content: userContent,
-        displayText: dto.message,
-        createdAt: new Date(),
+      const system: OllamaMessage = {
+        role: 'system',
+        content: AGENT_SYSTEM_PROMPT,
+      };
+      const history = toHistoryTurns(
+        conversation.messages,
+        MAX_HISTORY_MESSAGES,
+      );
+      // This question, then each round's reply and tool results
+      const current: OllamaMessage[] = [{ role: 'user', content: userContent }];
+      pending = {
+        conversation,
+        userMessage: {
+          role: 'user',
+          content: userContent,
+          displayText: dto.message,
+          createdAt: new Date(),
+        },
+        title: dto.message.trim().slice(0, 60),
+        texts: [],
+        cards: [],
+        changes: [],
+        saveAttempted: false,
       };
 
       const tools = this.getOllamaTool();
       const usage = { input_tokens: 0, output_tokens: 0 };
-      const texts: string[] = [];
-      const cards: AiCard[] = [];
+      const numCtx = this.configSvc.getOrThrow<number>('agent.numCtx');
+      // The context holds the answer too
+      const maxInputTokens =
+        numCtx - Math.min(NUM_PREDICT, Math.floor(numCtx / 4));
 
       for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+        const roundTools = round === MAX_TOOL_ROUNDS ? undefined : tools;
+        const messages = fitContext({
+          system,
+          history,
+          current,
+          tools: roundTools,
+          maxTokens: maxInputTokens,
+        });
         const turn = await this.chatRound(
-          {
-            model: modelName,
-            messages,
-            tools: round === MAX_TOOL_ROUNDS ? undefined : tools,
-          },
+          { model: modelName, messages, tools: roundTools },
+          numCtx,
           signal,
           writeEvent,
         );
         usage.input_tokens += turn.inputTokens;
         usage.output_tokens += turn.outputTokens;
-        if (turn.message.content) texts.push(turn.message.content);
-        messages.push(turn.message);
+        if (turn.inputTokens > maxInputTokens) {
+          this.logger.warn(
+            `Prompt used ${turn.inputTokens} tokens (estimated ${estimateTokens([messages, roundTools])}, budget ${maxInputTokens}, num_ctx ${numCtx})`,
+          );
+        }
+        if (turn.message.content) pending.texts.push(turn.message.content);
+        current.push(turn.message);
 
         if (turn.doneReason === 'length') {
           writeEvent('error', {
@@ -183,13 +221,14 @@ export class AgentService {
         // One at a time: a small model may repeat a write tool in one turn
         for (const call of toolCalls) {
           signal.throwIfAborted();
-          const { content, card } = await this.runTool(
+          const { content, card, change } = await this.runTool(
             call,
             userId,
             writeEvent,
           );
-          if (card) cards.push(card);
-          messages.push({
+          if (card) pending.cards.push(card);
+          if (change) pending.changes.push(change);
+          current.push({
             role: 'tool',
             tool_name: call.function.name,
             content,
@@ -197,30 +236,26 @@ export class AgentService {
         }
       }
 
-      const answer = texts.join('\n\n').trim();
-      if (!answer && !cards.length) {
+      if (!pending.texts.join('').trim() && !pending.cards.length) {
+        await this.saveInterrupted(pending, writeEvent);
         writeEvent('error', { message: 'The model returned an empty answer.' });
         writeEvent('done', { usage });
         return;
       }
 
-      // Only the question and the final answer are stored (plain strings, so
-      // the same conversation stays readable by /ai endpoints).
-      conversation.messages.push(userMessage, {
-        role: 'assistant',
-        content: answer || '(card shown to the user)',
-        displayText: answer,
-        cards: cards.length ? cards : undefined,
-        createdAt: new Date(),
-      });
-      conversation.title ??= dto.message.trim().slice(0, 60);
-      await conversation.save();
+      await this.saveTurn(pending);
 
       writeEvent('done', { usage });
     } catch (error) {
-      if (clientAbort.signal.aborted) return;
-      this.logger.error(error instanceof Error ? error.stack : String(error));
-      writeEvent('error', { message: this.describeError(error) });
+      const disconnected = clientAbort.signal.aborted;
+      if (!disconnected) {
+        this.logger.error(error instanceof Error ? error.stack : String(error));
+      }
+      // Before the `error` event, so the client shows both
+      if (pending) await this.saveInterrupted(pending, writeEvent);
+      if (!disconnected) {
+        writeEvent('error', { message: this.describeError(error) });
+      }
     } finally {
       res.off('close', onClientClose);
       res.end();
@@ -274,10 +309,59 @@ export class AgentService {
     return this.configSvc.getOrThrow<string>('agent.model');
   }
 
+  // Only the question and the final answer are stored (plain strings, so the
+  // same conversation stays readable by /ai endpoints).
+  private async saveTurn(pending: PendingTurn, note?: string): Promise<void> {
+    const { conversation, userMessage, title, texts, cards } = pending;
+    const answer = [...texts, note ?? ''].join('\n\n').trim();
+
+    pending.saveAttempted = true;
+    conversation.messages.push(userMessage, {
+      role: 'assistant',
+      content: answer || '(card shown to the user)',
+      displayText: answer,
+      cards: cards.length ? cards : undefined,
+      createdAt: new Date(),
+    });
+    conversation.title ??= title;
+    await conversation.save();
+  }
+
+  // The answer failed or the client left. Whatever was already shown or changed
+  // still goes into the history. Never throws.
+  private async saveInterrupted(
+    pending: PendingTurn,
+    writeEvent: WriteEvent,
+  ): Promise<void> {
+    const { texts, cards, changes, saveAttempted } = pending;
+    const hasOutput =
+      !!texts.join('').trim() || cards.length > 0 || changes.length > 0;
+    if (saveAttempted || !hasOutput) return;
+
+    const note = changes.length
+      ? [
+          'The answer was interrupted, but these changes were already saved:',
+          ...changes.map(change => `- ${change}`),
+        ].join('\n')
+      : undefined;
+    if (note) {
+      writeEvent('text', { text: texts.length ? `\n\n${note}` : note });
+    }
+
+    try {
+      await this.saveTurn(pending, note);
+    } catch (error) {
+      this.logger.error(
+        `Cannot save the interrupted answer (changes: ${changes.join(' ') || 'none'}): ${String(error)}`,
+      );
+    }
+  }
+
   // One call to /api/chat: forwards the deltas to the client and returns the
   // assembled assistant message.
   private async chatRound(
     body: { model: string; messages: OllamaMessage[]; tools?: OllamaTool[] },
+    numCtx: number,
     signal: AbortSignal,
     writeEvent: WriteEvent,
   ): Promise<ChatRoundResult> {
@@ -287,7 +371,7 @@ export class AgentService {
         stream: true,
         // `false` makes qwen3 leak its reasoning into `content`
         think: true,
-        options: { num_ctx: NUM_CTX, num_predict: NUM_PREDICT },
+        options: { num_ctx: numCtx, num_predict: NUM_PREDICT },
       },
       responseType: 'stream',
       timeout: HEADERS_TIMEOUT_MS,
@@ -347,21 +431,6 @@ export class AgentService {
     if (buffer.trim()) yield JSON.parse(buffer) as OllamaChatChunk;
   }
 
-  // Stored messages -> plain chat messages. Also accepts conversations created
-  // by AiService: its tool_result turns have an empty displayText.
-  private toHistory(messages: AiMessage[]): OllamaMessage[] {
-    return messages
-      .map(m => ({
-        role: m.role,
-        content:
-          m.role === 'user' && typeof m.content === 'string'
-            ? m.content
-            : m.displayText,
-      }))
-      .filter(m => !!m.content)
-      .slice(-MAX_HISTORY_MESSAGES);
-  }
-
   // Same tools as the Claude assistant, in Ollama's function format
   private getOllamaTool(): OllamaTool[] {
     return AI_TOOLS.map(({ definition }) => ({
@@ -378,7 +447,7 @@ export class AgentService {
     call: OllamaToolCall,
     userId: string,
     writeEvent: WriteEvent,
-  ): Promise<{ content: string; card?: AiCard }> {
+  ): Promise<{ content: string; card?: AiCard; change?: string }> {
     const id = randomUUID();
     const { name } = call.function;
     const fail = (message: string) => {
@@ -404,11 +473,13 @@ export class AgentService {
     try {
       const output = await tool.run(parsed.data, { ...this.toolDeps, userId });
       writeEvent('tool', { id, name, status: 'done' });
-      const card: AiCard | undefined = tool.card
-        ? { type: tool.card, data: parsed.data }
-        : tool.toCard?.(output);
+      const card = tool.toCard?.(output);
       if (card) writeEvent('card', card);
-      return { content: JSON.stringify(output), card };
+      return {
+        content: JSON.stringify(output),
+        card,
+        change: tool.describeChange?.(output),
+      };
     } catch (error) {
       return fail(error instanceof Error ? error.message : 'Tool failed');
     }

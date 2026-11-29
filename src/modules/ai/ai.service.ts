@@ -2,7 +2,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import Anthropic from '@anthropic-ai/sdk';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
 import { Model } from 'mongoose';
 import {
   AiCard,
@@ -25,6 +25,8 @@ import { AI_TOOL_MAP, AI_TOOLS, AiToolDeps } from './tools';
 // Giới hạn số lượt gọi tool cho một câu hỏi; lượt cuối ép tool_choice none
 // để model buộc phải trả lời bằng text (history luôn hợp lệ).
 const MAX_TOOL_ROUNDS = 8;
+
+type WriteEvent = (event: string, data: unknown) => void;
 
 export interface AiHealth {
   model: string;
@@ -84,16 +86,9 @@ export class AiService {
     }
 
     try {
-      const response = await this.anthropic.messages.create({
-        model,
-        max_tokens: 16,
-        messages: [{ role: 'user', content: 'Reply with just: OK' }],
-      });
-      const text = response.content.find(block => block.type === 'text');
-      return {
-        model: response.model,
-        ok: !!text && text.text.trim().length > 0,
-      };
+      // Models API: kiểm tra được key và model mà không tốn token.
+      const info = await this.anthropic.models.retrieve(model);
+      return { model: info.id, ok: true };
     } catch (error) {
       return {
         model,
@@ -105,15 +100,21 @@ export class AiService {
 
   // SSE: meta (conversationId) -> (thinking | text | tool | card)* ->
   // done (usage) | error. Một câu hỏi có thể gồm nhiều lượt gọi API (tool use).
-  async streamChat(
-    userId: string,
-    dto: ChatDto,
-    req: Request,
-    res: Response,
-  ): Promise<void> {
-    const writeEvent = (event: string, data: unknown) => {
+  async streamChat(userId: string, dto: ChatDto, res: Response): Promise<void> {
+    const writeEvent: WriteEvent = (event, data) => {
+      if (res.writableEnded || res.destroyed) return;
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
+
+    // Phải nghe trên `res`: `req` đã "close" ngay khi đọc xong body nên không
+    // báo gì khi client ngắt giữa chừng. Đăng ký trước mọi `await`.
+    let currentStream: { abort: () => void } | null = null;
+    let aborted = false;
+    const onClientClose = () => {
+      aborted = true;
+      currentStream?.abort();
+    };
+    res.on('close', onClientClose);
 
     if (!this.anthropic) {
       writeEvent('error', {
@@ -208,13 +209,22 @@ export class AiService {
       cache_creation_input_tokens: 0,
     };
 
-    let currentStream: { abort: () => void } | null = null;
-    let aborted = false;
-    const onClientClose = () => {
-      aborted = true;
-      currentStream?.abort();
+    // Những thay đổi tool đã ghi vào DB trong câu hỏi này
+    const changes: string[] = [];
+    let saveAttempted = false;
+    // Câu trả lời không hoàn tất: vẫn lưu những gì đã hiện / đã đổi, dưới dạng
+    // một lượt text thuần để history luôn hợp lệ với API.
+    const saveInterrupted = async () => {
+      if (saveAttempted) return;
+      saveAttempted = true;
+      await this.saveInterrupted(
+        conversation,
+        newMessages,
+        changes,
+        dto.message,
+        writeEvent,
+      );
     };
-    req.on('close', onClientClose);
 
     try {
       for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
@@ -260,7 +270,9 @@ export class AiService {
           finalMessage.usage.cache_creation_input_tokens ?? 0;
 
         if (finalMessage.stop_reason === 'refusal') {
-          // Bỏ cả câu hỏi này (không lưu) để hội thoại sau vẫn hợp lệ.
+          // Bỏ cả câu hỏi này (không lưu) để hội thoại sau vẫn hợp lệ — trừ
+          // khi tool đã ghi DB, lúc đó phải để lại dấu vết.
+          if (changes.length) await saveInterrupted();
           writeEvent('error', {
             message: 'Claude đã từ chối trả lời câu này.',
             category: finalMessage.stop_details?.category ?? null,
@@ -298,6 +310,7 @@ export class AiService {
         );
         const cards = results.flatMap(r => (r.card ? [r.card] : []));
         if (cards.length) assistantMsg.cards = cards;
+        changes.push(...results.flatMap(r => (r.change ? [r.change] : [])));
 
         const toolResults = results.map(r => r.result);
         messages.push({ role: 'user', content: toolResults });
@@ -309,6 +322,7 @@ export class AiService {
         });
       }
 
+      saveAttempted = true;
       conversation.messages.push(...newMessages);
       await conversation.save();
 
@@ -320,10 +334,55 @@ export class AiService {
 
       writeEvent('done', { usage });
     } catch (error) {
+      // Trước sự kiện `error` để client hiện cả hai
+      await saveInterrupted();
       writeEvent('error', { message: this.describeStreamError(error) });
     } finally {
-      req.off('close', onClientClose);
+      res.off('close', onClientClose);
       res.end();
+    }
+  }
+
+  // Không bao giờ throw.
+  private async saveInterrupted(
+    conversation: AiConversationDocument,
+    [userMessage, ...replies]: AiMessage[],
+    changes: string[],
+    question: string,
+    writeEvent: WriteEvent,
+  ): Promise<void> {
+    const texts = replies
+      .filter(m => m.role === 'assistant' && m.displayText)
+      .map(m => m.displayText);
+    const cards = replies.flatMap(m => m.cards ?? []);
+    if (!(texts.length || cards.length || changes.length)) return;
+
+    const note = changes.length
+      ? [
+          'The answer was interrupted, but these changes were already saved:',
+          ...changes.map(change => `- ${change}`),
+        ].join('\n')
+      : '';
+    if (note) {
+      writeEvent('text', { text: texts.length ? `\n\n${note}` : note });
+    }
+    const answer = [...texts, note].join('\n\n').trim();
+
+    try {
+      conversation.messages.push(userMessage, {
+        role: 'assistant',
+        content: answer || '(card shown to the user)',
+        displayText: answer,
+        cards: cards.length ? cards : undefined,
+        createdAt: new Date(),
+      });
+      conversation.title ??= question.trim().slice(0, 60);
+      await conversation.save();
+    } catch (error) {
+      console.error(
+        `Cannot save the interrupted answer (changes: ${changes.join(' ') || 'none'}):`,
+        error,
+      );
     }
   }
 
@@ -331,7 +390,11 @@ export class AiService {
     block: Anthropic.ToolUseBlock,
     userId: string,
     writeEvent: (event: string, data: unknown) => void,
-  ): Promise<{ result: Anthropic.ToolResultBlockParam; card?: AiCard }> {
+  ): Promise<{
+    result: Anthropic.ToolResultBlockParam;
+    card?: AiCard;
+    change?: string;
+  }> {
     const fail = (message: string) => {
       writeEvent('tool', { id: block.id, name: block.name, status: 'error' });
       return {
@@ -352,12 +415,7 @@ export class AiService {
     try {
       const output = await tool.run(parsed.data, { ...this.toolDeps, userId });
       writeEvent('tool', { id: block.id, name: block.name, status: 'done' });
-      let card: AiCard | undefined;
-      if (tool.card) {
-        card = { type: tool.card, data: parsed.data };
-      } else if (tool.toCard) {
-        card = tool.toCard(output);
-      }
+      const card = tool.toCard?.(output);
       if (card) writeEvent('card', card);
       return {
         result: {
@@ -366,6 +424,7 @@ export class AiService {
           content: JSON.stringify(output),
         },
         card,
+        change: tool.describeChange?.(output),
       };
     } catch (error) {
       return fail(error instanceof Error ? error.message : 'Tool failed');
@@ -430,10 +489,14 @@ export class AiService {
     const pageSize = Math.max(1, Math.min(50, Number(query.pageSize) || 20));
     const skip = (page - 1) * pageSize;
 
+    // Hội thoại được tạo trước khi gọi model (client cần id ngay); nếu câu hỏi
+    // đầu lỗi thì nó rỗng, không đưa vào lịch sử.
+    const filter = { userId, 'messages.0': { $exists: true } };
+
     const [total, docs] = await Promise.all([
-      this.conversationModel.countDocuments({ userId }),
+      this.conversationModel.countDocuments(filter),
       this.conversationModel
-        .find({ userId })
+        .find(filter)
         .sort({ updatedAt: -1 })
         .skip(skip)
         .limit(pageSize)

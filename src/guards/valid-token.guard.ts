@@ -26,8 +26,7 @@ export class ValidTokenGuard implements CanActivate {
     const payload = request.payload;
 
     if (!payload) {
-      new UnauthorizedException('Invalid or expired token');
-      return false;
+      throw new UnauthorizedException('Invalid or expired token');
     }
 
     return true;

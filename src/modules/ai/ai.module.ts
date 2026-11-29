@@ -19,6 +19,7 @@ import {
 import { ANTHROPIC_CLIENT } from './ai.constants';
 import { AiController } from './ai.controller';
 import { AiService } from './ai.service';
+import { ChatRateLimitGuard } from './chat-rate-limit.guard';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { AiService } from './ai.service';
   controllers: [AiController],
   providers: [
     AiService,
+    ChatRateLimitGuard,
     {
       provide: ANTHROPIC_CLIENT,
       useFactory: (configService: ConfigService) => {

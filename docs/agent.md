@@ -14,6 +14,7 @@ Mục 1–10 nói về API của Ollama. Cách module `agent` của OpsDesk dùn
 |---|---|---|
 | `AGENT_URL` | Địa chỉ server Ollama | `http://localhost:11434` |
 | `AGENT_MODEL` | Tên model dùng để chat | `qwen3:4b` |
+| `AGENT_NUM_CTX` | Context của model (token), mặc định `16384`; càng lớn càng tốn VRAM | `16384` |
 
 - Cùng máy: `http://localhost:11434`.
 - Máy khác trong Tailscale: `http://<IP-Tailscale>:11434` (lấy IP bằng `tailscale ip -4`).
@@ -228,7 +229,7 @@ Code ở `src/modules/agent`. Chat widget của client gọi module này.
 
 | Method | Endpoint | Xác thực | Trả về |
 |---|---|---|---|
-| GET | `/api/agent/health` | không | `{ model, reachable, installed, ok, available, error? }` |
+| GET | `/api/agent/health` | `Authorization: Bearer <token>` | `{ model, reachable, installed, ok, available, error? }` |
 | POST | `/api/agent/chat` | `Authorization: Bearer <token>` | SSE |
 
 Body của `/api/agent/chat`:
@@ -246,7 +247,7 @@ Body của `/api/agent/chat`:
 | Event | Data | Khi nào |
 |---|---|---|
 | `meta` | `{ conversationId }` | Đã có hội thoại |
-| `thinking` | `{ text }` | Model đang suy nghĩ (client không hiển thị vì quá dài) |
+| `thinking` | `{ text }` | Model đang suy nghĩ (client chỉ hiện "Thinking…" vì nội dung quá dài) |
 | `text` | `{ text }` | Từng đoạn câu trả lời |
 | `tool` | `{ id, name, status }` | `status`: `running`, `done`, `error` |
 | `card` | `{ type, data }` | Tool cần UI vẽ card (ranking, chọn user) |
@@ -261,6 +262,31 @@ Body của `/api/agent/chat`:
 4. Nếu model trả `tool_calls`: kiểm tra tham số bằng zod, chạy tool, gửi kết quả lại bằng
    message `{ "role": "tool", "tool_name": "...", "content": "..." }`, quay lại bước 3.
 5. Không còn `tool_calls` thì lưu câu hỏi và câu trả lời. Đọc lại qua `/api/ai/conversations`.
+   Hội thoại được tạo trước khi gọi model (client cần id ngay); nếu câu đầu lỗi thì nó
+   rỗng và không hiện trong danh sách.
+
+### Lịch sử
+
+Chỉ lưu câu hỏi, câu trả lời cuối và card. Khi gửi lại cho model, mỗi card được dựng
+lại thành một lần gọi tool kèm kết quả (`history.ts`), để model hiểu các câu như
+"gán cái đầu tiên". Kết quả của các tool không có card thì không được giữ.
+
+Nếu lỗi, timeout hoặc client ngắt giữa chừng mà đã có text, card hoặc thay đổi dữ liệu,
+lượt đó vẫn được lưu. Tool ghi khai báo `describeChange` để câu trả lời ghi rõ những gì
+đã đổi. Text của vòng đang stream dở thì không được lưu.
+
+### Context
+
+Ollama cắt prompt quá dài mà không báo lỗi, nên server tự cắt trước mỗi vòng
+(`context-budget.ts`). Ngân sách cho prompt = `AGENT_NUM_CTX` trừ phần chừa cho câu trả
+lời (`NUM_PREDICT`, tối đa 1/4 context). Thứ tự cắt:
+
+1. Bỏ nguyên các lượt lịch sử cũ nhất.
+2. Nếu câu hỏi hiện tại vẫn quá dài: bỏ `thinking` cũ, rồi cắt kết quả tool từ cũ nhất.
+   Lượt ngay trước được giữ lại nếu nó không quá 1/3 chỗ trống.
+
+Số token chỉ là ước lượng (3 ký tự một token). Server ghi cảnh báo khi số token thật
+(`prompt_eval_count`) vượt ngân sách.
 
 Khác với `/v1/chat/completions` ở mục 6: `arguments` của `/api/chat` là object (không phải
 chuỗi JSON) và kết quả tool dùng `tool_name`, không dùng `tool_call_id`.
@@ -276,7 +302,6 @@ Hằng số ở đầu `agent.service.ts`:
 |---|---|---|
 | `MAX_TOOL_ROUNDS` | 8 | Số vòng gọi tool; vòng cuối không gửi tool |
 | `MAX_HISTORY_MESSAGES` | 20 | Số message cũ gửi kèm |
-| `NUM_CTX` | 8192 | Context của model |
 | `NUM_PREDICT` | 4096 | Token output tối đa, tính cả phần suy nghĩ |
 | `HEADERS_TIMEOUT_MS` | 90 000 | Chờ Ollama phản hồi (gồm thời gian nạp model) |
 | `TOTAL_TIMEOUT_MS` | 180 000 | Tổng thời gian cho một câu hỏi |
@@ -288,11 +313,11 @@ Tool nằm ở `src/modules/ai/tools`, dùng chung cho `agent` (Ollama) và `ai`
 | Tool | Loại | Việc làm |
 |---|---|---|
 | `search_tickets` | đọc | Tìm ticket theo bộ lọc |
-| `get_ticket` | đọc | Chi tiết một ticket |
+| `get_ticket` | đọc | Chi tiết một ticket; chỉ kèm các comment mới nhất (≤ 40, tổng ≤ 8000 ký tự) |
 | `get_ticket_stats` | đọc | Đếm ticket theo nhóm |
 | `search_users` | đọc | Tìm user |
 | `search_assets` | đọc | Tìm asset, kèm item nếu cần |
-| `present_ranking` | UI | Hiện card xếp hạng, không đọc DB |
+| `present_ranking` | UI | Hiện card xếp hạng; mã, tiêu đề, priority, status lấy từ DB, ticket không tồn tại bị bỏ |
 | `assign_ticket` | **ghi** | Gán người xử lý ticket |
 
 ### `search_assets`
@@ -343,7 +368,8 @@ filter được ép bằng `assetModel.find().cast()` trước khi đưa vào `$
 2. `input` (zod): tham số không bắt buộc dùng `.nullable()`.
 3. `definition`: `strict: true`, mọi key đều nằm trong `required`, enum nullable dùng
    `nullableEnum` / `nullableEnumArray`. Mô tả nói rõ **khi nào không** đặt tham số.
-4. `run`: giới hạn `limit`, chỉ trả field cần thiết, trả cả `total` nếu là tìm kiếm.
+4. `run`: giới hạn `limit`, chỉ trả field cần thiết, trả cả `total` nếu là tìm kiếm. Tool
+   ghi thì khai báo thêm `describeChange`.
 5. Đăng ký vào `AI_TOOLS` trong `tools/index.ts`.
 6. Cần model Mongoose mới: thêm vào `AiToolDeps` (`types.ts`), `toolDeps` của **cả hai**
    service và `MongooseModule.forFeature` của **cả hai** module.

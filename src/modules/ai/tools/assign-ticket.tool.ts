@@ -39,6 +39,16 @@ export const assignTicketTool: AiTool<typeof input> = {
       ? { type: 'user_choice', data: output }
       : undefined;
   },
+  describeChange: output => {
+    const result = output as {
+      status?: string;
+      ticket?: { code: string; status: string };
+      assignee?: { name?: string; username?: string };
+    };
+    if (result.status !== 'assigned') return undefined;
+    const name = result.assignee?.name ?? result.assignee?.username;
+    return `${result.ticket?.code} was assigned to ${name} (status: ${result.ticket?.status}).`;
+  },
   async run({ code, assignee }, { ticketModel, userModel, userId }) {
     if (!userId) throw new Error('Missing current user');
 
